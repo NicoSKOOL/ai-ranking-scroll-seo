@@ -6,6 +6,26 @@ Entries before 2026-09-23 are inherited from scroll-craft (MIT). Builds carry a
 
 
 
+## 2026-10-09: stagger reveal fix (Terrenos Arkansas founders section)
+
+- engine/scrollcraft.js: the flow-reveal observer only watched `[data-sc-in]`,
+  so a `[data-sc-stagger]` parent without `data-sc-in` was never revealed and
+  its children stayed at opacity 0 for good. The founders list on the home was
+  invisible because of it. The observer now watches `[data-sc-in], [data-sc-stagger]`,
+  and the no-IntersectionObserver fallback reveals stagger children too.
+
+## 2026-10-07: inner pages (Terrenos Arkansas catalogue + lot pages)
+
+- verify-seo.mjs: hreflang reciprocity is now checked per cluster. Before, every
+  page had to carry the same hreflang set as the first one, which only holds
+  for a single home trio; a site with a catalogue and lot pages in three
+  languages failed everywhere. Each page must now list itself and match the set
+  of every alternate it links to.
+- verify-seo.mjs: FAQ schema-vs-page check ignores whitespace, so an answer with an
+  inline link ("see <a>Arkansas</a>.") no longer fails on the space strip() adds.
+- verify-seo.mjs: `<details data-nav>` (a no-JS mobile menu) no longer counts as
+  an FAQ that needs FAQPage schema.
+
 ## 1.1.0 (2026-09-23): packaged release
 
 - Version 1.1.0 in plugin.json and marketplace.json; `claude plugin validate`

@@ -524,9 +524,10 @@
           io.unobserve(el);
         });
       }, { rootMargin: '0px 0px -12% 0px', threshold: 0.01 });
-      Array.prototype.forEach.call(root.querySelectorAll('[data-sc-in]'), function (el) { io.observe(el); });
+      // a [data-sc-stagger] parent needs no data-sc-in of its own: observe it too
+      Array.prototype.forEach.call(root.querySelectorAll('[data-sc-in], [data-sc-stagger]'), function (el) { io.observe(el); });
     } else {
-      Array.prototype.forEach.call(root.querySelectorAll('[data-sc-in]'), function (el) { el.classList.add('sc-in'); });
+      Array.prototype.forEach.call(root.querySelectorAll('[data-sc-in], [data-sc-stagger], [data-sc-stagger] > *'), function (el) { el.classList.add('sc-in'); });
     }
 
     // ---- entry counters (fire once) --------------------------------------

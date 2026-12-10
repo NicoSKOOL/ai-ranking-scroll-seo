@@ -33,12 +33,15 @@ const LARGE_CAP = +opt('--large-kb', 600) * 1024; // 1440w+ files: desktop / ret
 
 const norm = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 const decode = s => s.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+// inline tags (links in an answer) become spaces in strip(); compare FAQ text without whitespace
+const flat = s => norm(s).replace(/\s/g, '');
 const strip = s => decode(s.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
 let fails = 0;
 const fail = (where, msg) => { fails++; console.log(`FAIL ${where}: ${msg}`); };
 const ok = (where, msg) => console.log(`ok   ${where}: ${msg}`);
 
 const hreflangMap = {};
+const canonicalMap = {};
 for (const p of pages) {
   const html = fs.readFileSync(path.join(DIST, p.file), 'utf8');
   const where = p.file;
@@ -60,6 +63,7 @@ for (const p of pages) {
 
   if (!/<link rel="canonical" href="[^"]+"/.test(html)) fail(where, 'no canonical');
   hreflangMap[p.file] = [...html.matchAll(/<link rel="alternate" hreflang="([^"]+)" href="([^"]+)"/g)].map(m => [m[1], m[2]]);
+  canonicalMap[p.file] = (html.match(/<link rel="canonical" href="([^"]+)"/) || [])[1];
 
   // JSON-LD
   const blocks = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)];
@@ -72,13 +76,13 @@ for (const p of pages) {
     for (const n of nodes) {
       [].concat(n['@type']).forEach(t => types.add(t));
       if (n['@type'] === 'FAQPage') for (const q of n.mainEntity || []) {
-        if (!visible.includes(norm(q.name))) fail(where, `FAQ question in schema but not on page: "${q.name.slice(0, 50)}"`);
-        if (!visible.includes(norm(q.acceptedAnswer.text))) fail(where, `FAQ answer in schema but not on page: "${q.name.slice(0, 50)}"`);
+        if (!flat(visible).includes(flat(q.name))) fail(where, `FAQ question in schema but not on page: "${q.name.slice(0, 50)}"`);
+        if (!flat(visible).includes(flat(q.acceptedAnswer.text))) fail(where, `FAQ answer in schema but not on page: "${q.name.slice(0, 50)}"`);
       }
     }
   }
   for (const t of ['Organization', 'WebSite', 'WebPage']) if (!types.has(t)) fail(where, `JSON-LD missing ${t}`);
-  if (/<details/.test(html) && !types.has('FAQPage')) fail(where, 'FAQ on page but no FAQPage schema');
+  if (/<details(?![^>]*\bdata-nav\b)/.test(html) && !types.has('FAQPage')) fail(where, 'FAQ on page but no FAQPage schema');
   ok(where, `JSON-LD types: ${[...types].join(', ')}`);
 
   // images
@@ -97,14 +101,23 @@ for (const p of pages) {
   ok(where, `${imgs} images checked`);
 }
 
-// hreflang reciprocity
-const all = Object.values(hreflangMap);
-const ref = JSON.stringify([...all[0]].sort());
+// hreflang reciprocity. A site has several clusters (home trio, each lot in
+// three languages, ...): every page must list itself, and every alternate it
+// lists that is also in --pages must carry exactly the same set.
+const byUrl = Object.fromEntries(Object.entries(canonicalMap).map(([f, u]) => [u, f]));
 for (const [f, list] of Object.entries(hreflangMap)) {
-  if (JSON.stringify([...list].sort()) !== ref) fail(f, 'hreflang set differs from the other pages (not reciprocal)');
+  if (!list.length) continue;
+  const set = JSON.stringify([...list].map(x => x.join(' ')).sort());
+  if (!list.some(([l, h]) => l !== 'x-default' && h === canonicalMap[f])) fail(f, 'hreflang set does not include the page itself');
   if (!list.some(([l]) => l === 'x-default')) fail(f, 'no x-default hreflang');
+  for (const [l, h] of list) {
+    const other = byUrl[h];
+    if (l === 'x-default' || !other || other === f) continue;
+    if (JSON.stringify([...hreflangMap[other]].map(x => x.join(' ')).sort()) !== set) fail(f, `hreflang not reciprocal with ${other}`);
+  }
 }
-if (all.length) ok('site', `hreflang reciprocal across ${all.length} pages (${all[0].map(x => x[0]).join(', ')})`);
+const n = Object.values(hreflangMap).filter(l => l.length).length;
+if (n) ok('site', `hreflang reciprocal within clusters across ${n} pages`);
 
 // shipped files
 const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]);
